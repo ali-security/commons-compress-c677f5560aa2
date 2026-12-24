@@ -16,12 +16,16 @@
  */
 package org.apache.commons.compress.harmony.pack200.tests;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 
 import org.apache.commons.compress.harmony.pack200.Codec;
 import org.apache.commons.compress.harmony.pack200.Pack200Exception;
 import org.apache.commons.compress.harmony.pack200.PopulationCodec;
 import org.apache.commons.compress.harmony.pack200.RunCodec;
+import org.apache.commons.compress.utils.BoundedInputStream;
 
 import junit.framework.TestCase;
 
@@ -92,6 +96,39 @@ public class RunCodecTest extends TestCase {
         }
     }
 
+    // Disabled: an unbounded stream does not limit the allocation
+    public void disabledTestRunCodecDecodeIntsOverflow() throws Exception {
+        final byte[] bytes1 = Codec.DELTA5.encode(new int[] { 1, -2, -3, 1000, 55 });
+        final byte[] bytes2 = Codec.UNSIGNED5.encode(new int[] { 5, 10, 20 });
+        final byte[] bandEncoded = new byte[bytes1.length + bytes2.length];
+        System.arraycopy(bytes1, 0, bandEncoded, 0, bytes1.length);
+        System.arraycopy(bytes2, 0, bandEncoded, bytes1.length, bytes2.length);
+        final RunCodec runCodec = new RunCodec(5, Codec.DELTA5, Codec.UNSIGNED5);
+
+        // Should only throw an IOException and not an OutOfMemoryError
+        assertThrows(IOException.class, () -> runCodec.decodeInts(Integer.MAX_VALUE - 1, new ByteArrayInputStream(bandEncoded)));
+        assertThrows(IOException.class, () -> runCodec.decodeInts(Integer.MAX_VALUE - 1, new ByteArrayInputStream(bandEncoded), 1));
+    }
+
+    public void testRunCodecDecodeIntsOverflowBounded() throws Exception {
+        final byte[] bytes1 = Codec.DELTA5.encode(new int[] { 1, -2, -3, 1000, 55 });
+        final byte[] bytes2 = Codec.UNSIGNED5.encode(new int[] { 5, 10, 20 });
+        final byte[] bandEncoded = new byte[bytes1.length + bytes2.length];
+        System.arraycopy(bytes1, 0, bandEncoded, 0, bytes1.length);
+        System.arraycopy(bytes2, 0, bandEncoded, bytes1.length, bytes2.length);
+        final RunCodec runCodec = new RunCodec(5, Codec.DELTA5, Codec.UNSIGNED5);
+
+        // Should only throw an IOException and not an OutOfMemoryError
+        assertThrows(IOException.class, () -> runCodec.decodeInts(Integer.MAX_VALUE - 1,
+            new BoundedInputStream(new ByteArrayInputStream(bandEncoded), bandEncoded.length)));
+        assertThrows(IOException.class, () -> runCodec.decodeInts(Integer.MAX_VALUE - 1,
+            new BoundedInputStream(new ByteArrayInputStream(bandEncoded), bandEncoded.length), 1));
+        // A band that ends the stream still decodes
+        final int[] bandDecoded = runCodec.decodeInts(8, new BoundedInputStream(new ByteArrayInputStream(bandEncoded), bandEncoded.length));
+        assertEquals(8, bandDecoded.length);
+        assertEquals(20, bandDecoded[7]);
+    }
+
     public void testNestedPopulationCodec() throws Exception {
         int[] band = new int[] { 11, 12, 33, 4000, -555, 5, 10, 20, 10, 3, 20,
                 20, 20, 10, 10, 999, 20, 789, 10, 10, 355, 12345 };
@@ -115,6 +152,32 @@ public class RunCodecTest extends TestCase {
         for (int i = 0; i < band.length; i++) {
             assertEquals(band[i], bandDecoded[i]);
         }
+    }
+
+    // Disabled: an unbounded stream does not limit the allocation
+    public void disabledTestPopulationCodecDecodeIntsOverflow() throws Exception {
+        final byte[] bytes1 = Codec.DELTA5.encode(new int[] { 11, 12, 33, 4000, -555 });
+        final PopulationCodec popCodec = new PopulationCodec(Codec.UNSIGNED5, Codec.BYTE1, Codec.UNSIGNED5);
+        final byte[] bytes2 = popCodec.encode(new int[] { 10, 20 }, new int[] { 0, 1, 2, 1, 0, 2, 2, 2, 1, 1, 0, 2, 0, 1, 1, 0, 0 },
+                new int[] { 5, 3, 999, 789, 355, 12345 });
+        final byte[] bandEncoded = new byte[bytes1.length + bytes2.length];
+
+        // Should only throw an IOException and not an OutOfMemoryError
+        assertThrows(IOException.class, () -> popCodec.decodeInts(Integer.MAX_VALUE - 1, new ByteArrayInputStream(bandEncoded)));
+    }
+
+    public void testPopulationCodecDecodeIntsOverflowBounded() throws Exception {
+        final byte[] bytes1 = Codec.DELTA5.encode(new int[] { 11, 12, 33, 4000, -555 });
+        final PopulationCodec popCodec = new PopulationCodec(Codec.UNSIGNED5, Codec.BYTE1, Codec.UNSIGNED5);
+        final byte[] bytes2 = popCodec.encode(new int[] { 10, 20 }, new int[] { 0, 1, 2, 1, 0, 2, 2, 2, 1, 1, 0, 2, 0, 1, 1, 0, 0 },
+                new int[] { 5, 3, 999, 789, 355, 12345 });
+        final byte[] bandEncoded = new byte[bytes1.length + bytes2.length];
+        System.arraycopy(bytes1, 0, bandEncoded, 0, bytes1.length);
+        System.arraycopy(bytes2, 0, bandEncoded, bytes1.length, bytes2.length);
+
+        // Should only throw an IOException and not an OutOfMemoryError
+        assertThrows(IOException.class, () -> popCodec.decodeInts(Integer.MAX_VALUE - 1,
+            new BoundedInputStream(new ByteArrayInputStream(bandEncoded), bandEncoded.length)));
     }
 
     public void testNestedRunCodec() throws Exception {

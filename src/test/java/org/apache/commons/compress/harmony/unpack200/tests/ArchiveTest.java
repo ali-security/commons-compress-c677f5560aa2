@@ -16,6 +16,8 @@
  */
 package org.apache.commons.compress.harmony.unpack200.tests;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.BufferedReader;
@@ -26,6 +28,10 @@ import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Enumeration;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -33,6 +39,8 @@ import java.util.jar.JarOutputStream;
 import java.util.zip.ZipEntry;
 
 import org.apache.commons.compress.harmony.unpack200.Archive;
+import org.apache.commons.compress.harmony.unpack200.Segment;
+import org.apache.commons.compress.utils.BoundedInputStream;
 
 import junit.framework.TestCase;
 
@@ -41,6 +49,19 @@ import junit.framework.TestCase;
  * unpack200.
  */
 public class ArchiveTest extends TestCase {
+
+    // Files that can cause out of memory errors
+    private static final String[] OOM_TEST_FILE_NAMES = {
+        "bandint_oom.pack",
+        "cpfloat_oom.pack",
+        "cputf8_oom.pack",
+        "favoured_oom.pack",
+        "filebits_oom.pack",
+        "flags_oom.pack",
+        "references_oom.pack",
+        "segment_header_oom.pack",
+        "signatures_oom.pack"
+    };
 
     InputStream in;
     JarOutputStream out;
@@ -193,6 +214,55 @@ public class ArchiveTest extends TestCase {
         archive.unpack();
     }
 
+    // Tests of various files that can cause out of memory errors
+    public void testParsingOOMBounded() throws Exception {
+        file = File.createTempFile("oom", ".jar");
+        file.deleteOnExit();
+        for (final String testFileName : OOM_TEST_FILE_NAMES) {
+            final URL url = Segment.class.getResource("/org/apache/commons/compress/pack/" + testFileName);
+            final Path path = Paths.get(url.toURI());
+            try (InputStream in = new BoundedInputStream(new BufferedInputStream(Files.newInputStream(path)), Files.size(path));
+                    JarOutputStream out = new JarOutputStream(new FileOutputStream(file))) {
+                assertThrows(IOException.class, () -> new Archive(in, out).unpack(), testFileName);
+            }
+        }
+    }
+
+    // Tests of various files that can cause out of memory errors
+    public void testParsingOOMUnbounded() throws Exception {
+        file = File.createTempFile("oom", ".jar");
+        file.deleteOnExit();
+        for (final String testFileName : OOM_TEST_FILE_NAMES) {
+            try (InputStream is = Segment.class.getResourceAsStream("/org/apache/commons/compress/pack/" + testFileName);
+                    JarOutputStream out = new JarOutputStream(new FileOutputStream(file))) {
+                assertThrows(IOException.class, () -> new Archive(is, out).unpack(), testFileName);
+            }
+        }
+    }
+
+    // Tests of various files that can cause out of memory errors, given as file names
+    public void testParsingOOMFileNames() throws Exception {
+        file = File.createTempFile("oom", ".jar");
+        file.deleteOnExit();
+        for (final String testFileName : OOM_TEST_FILE_NAMES) {
+            final File packFile = new File(Segment.class.getResource("/org/apache/commons/compress/pack/" + testFileName).toURI());
+            final Archive archive = new Archive(packFile.getPath(), file.getPath());
+            assertThrows(IOException.class, archive::unpack, testFileName);
+        }
+    }
+
+    // Tests of various files that can cause out of memory errors, given as a FileInputStream
+    public void testParsingOOMFileInputStream() throws Exception {
+        file = File.createTempFile("oom", ".jar");
+        file.deleteOnExit();
+        for (final String testFileName : OOM_TEST_FILE_NAMES) {
+            final File packFile = new File(Segment.class.getResource("/org/apache/commons/compress/pack/" + testFileName).toURI());
+            try (InputStream fis = new FileInputStream(packFile);
+                    JarOutputStream out = new JarOutputStream(new FileOutputStream(file))) {
+                assertThrows(IOException.class, () -> new Archive(fis, out).unpack(), testFileName);
+            }
+        }
+    }
 
     public void testRemovePackFile() throws Exception {
         File original = new File(Archive.class.getResource(

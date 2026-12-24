@@ -19,6 +19,8 @@ package org.apache.commons.compress.harmony.pack200;
 import java.io.IOException;
 import java.io.InputStream;
 
+import org.apache.commons.compress.utils.BoundedInputStream;
+
 /**
  * A Codec allows a sequence of bytes to be decoded into integer values (or vice versa).
  *
@@ -145,7 +147,7 @@ public abstract class Codec {
      */
     public int[] decodeInts(final int n, final InputStream in) throws IOException, Pack200Exception {
         lastBandLength = 0;
-        final int[] result = new int[n];
+        final int[] result = new int[check(n, in)];
         int last = 0;
         for (int i = 0; i < n; i++) {
             result[i] = last = decode(in, last);
@@ -166,13 +168,23 @@ public abstract class Codec {
      */
     public int[] decodeInts(final int n, final InputStream in, final int firstValue)
         throws IOException, Pack200Exception {
-        final int[] result = new int[n + 1];
+        final int[] result = new int[check(n, in) + 1];
         result[0] = firstValue;
         int last = firstValue;
         for (int i = 1; i < n + 1; i++) {
             result[i] = last = decode(in, last);
         }
         return result;
+    }
+
+    int check(final int n, final InputStream in) throws Pack200Exception {
+        if (in instanceof BoundedInputStream) {
+            final long remaining = ((BoundedInputStream) in).getBytesRemaining();
+            if (n > remaining) {
+                throw new Pack200Exception(String.format("Can't read beyond end of stream (n = %,d, remaining = %,d)", n, remaining));
+            }
+        }
+        return n;
     }
 
     /**

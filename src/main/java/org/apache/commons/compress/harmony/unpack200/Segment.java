@@ -49,6 +49,7 @@ import org.apache.commons.compress.harmony.unpack200.bytecode.ClassFile;
 import org.apache.commons.compress.harmony.unpack200.bytecode.ClassFileEntry;
 import org.apache.commons.compress.harmony.unpack200.bytecode.InnerClassesAttribute;
 import org.apache.commons.compress.harmony.unpack200.bytecode.SourceFileAttribute;
+import org.apache.commons.compress.utils.BoundedInputStream;
 
 /**
  * A Pack200 archive consists of one or more segments. Each segment is stand-alone, in the sense that every segment has
@@ -437,9 +438,10 @@ public class Segment {
     /*
      * Package-private accessors for unpacking stages
      */
-    void unpackRead(InputStream in) throws IOException, Pack200Exception {
+    void unpackRead(final InputStream inputStream) throws IOException, Pack200Exception {
+        BoundedInputStream in = Pack200UnpackerAdapter.newBoundedInputStream(inputStream);
         if (!in.markSupported()) {
-            in = new BufferedInputStream(in);
+            in = Pack200UnpackerAdapter.newBoundedInputStream(new BufferedInputStream(in), in.getBytesRemaining());
         }
 
         header = new SegmentHeader(this);
